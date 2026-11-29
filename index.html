@@ -18,11 +18,13 @@
 
   video { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
   #box { position: fixed; left: 30px; top: 60px; width: 340px; height: 220px; border-radius: 16px;
-    background: rgba(0,0,0,.55); overflow: hidden; z-index: 3; }
+    background: rgba(0,0,0,.55); overflow: hidden; z-index: 3; touch-action: none; }
   #text { position: absolute; left: 12px; right: 12px; top: 0; font-weight: 600; line-height: 1.25;
-    white-space: pre-wrap; will-change: transform; }
-  #size { position: absolute; right: 4px; bottom: 4px; width: 36px; height: 36px; border-radius: 50%;
-    background: rgba(255,255,255,.25); display: grid; place-items: center; font-size: 18px; }
+    white-space: pre-wrap; will-change: transform; pointer-events: none; }
+  #move { position: absolute; left: 6px; top: 6px; width: 36px; height: 36px; border-radius: 50%;
+    background: rgba(255,255,255,.25); display: grid; place-items: center; font-size: 18px; z-index: 4; cursor: move; }
+  #size { position: absolute; right: 6px; bottom: 6px; width: 36px; height: 36px; border-radius: 50%;
+    background: rgba(255,255,255,.25); display: grid; place-items: center; font-size: 18px; z-index: 4; cursor: se-resize; }
 
   #bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; padding: 14px 24px calc(20px + env(safe-area-inset-bottom));
     background: linear-gradient(transparent, rgba(0,0,0,.6)); display: grid; gap: 10px; }
@@ -44,14 +46,15 @@
   .link { background: none; border: 0; color: #0a84ff; font-size: 17px; padding: 8px 0; }
   #save { background: rgba(0,0,0,.85); justify-content: center; align-items: center; text-align: center; }
   .big { background: #0a84ff; color: #fff; border: 0; border-radius: 14px; font-size: 18px; padding: 16px 28px; }
-  #msg { position: fixed; left: 50%; top: 50%; transform: translate(-50%,-50%); z-index: 6; background: rgba(0,0,0,.8);
-    padding: 12px 18px; border-radius: 20px; display: none; text-align: center; }
+  #msg { position: fixed; left: 50%; top: calc(16px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 6;
+    background: rgba(0,0,0,.85); padding: 10px 18px; border-radius: 20px; display: none; text-align: center;
+    font-size: 14px; font-weight: 500; border: 1px solid rgba(255,255,255,.2); pointer-events: none; }
 </style>
 </head>
-<body>
+<body tabindex="0">
 <video id="cam" autoplay playsinline muted></video>
 
-<div id="box"><div id="text"></div><div id="size">⤡</div></div>
+<div id="box"><div id="move">✥</div><div id="text"></div><div id="size">⤡</div></div>
 
 <div id="bar">
   <label class="row"><span>Скорость</span><input id="speed" type="range" min="10" max="150"></label>
@@ -88,7 +91,7 @@ const box = $('box'), txt = $('text');
 // Настройки живут в телефоне (localStorage), на сервер ничего не уходит.
 const store = (() => { try { return JSON.parse(localStorage.getItem('suflyor')) || {}; } catch { return {}; } })();
 const s = Object.assign({
-  text: 'Вставь сюда свой текст: кнопка ✎ внизу справа.\n\nТап по окошку — старт и пауза. Двойной тап — в начало. Тяни окошко куда угодно, хоть под чёлку. Уголок справа внизу меняет размер.',
+  text: 'Вставь сюда свой текст: кнопка ✎ внизу справа.\n\nСвайп по тексту — перемотка. Тап — старт/пауза. Двойной тап — в начало.\nРучка ✥ слева сверху — двигать окно. Ручка ⤡ справа внизу — размер.\nПоддерживается пульт штатива (стрелки/пробел).',
   speed: 40, font: 30, x: 30, y: 60, w: 340, h: 220
 }, store);
 const save = () => { try { localStorage.setItem('suflyor', JSON.stringify(s)); } catch {} };
@@ -123,30 +126,111 @@ $('play').onclick = () => setPlaying(!playing);
 $('speed').oninput = e => { s.speed = +e.target.value; save(); };
 $('font').oninput = e => { s.font = +e.target.value; render(); save(); };
 
-// --- окошко: тянуть, менять размер, тап/двойной тап ---
-function drag(el, onMove, onTap) {
+// --- окошко: тянуть, менять размер, мотать пальцем, тап/двойной тап ---
+function drag(el, onMove) {
   el.addEventListener('pointerdown', e => {
     e.stopPropagation(); el.setPointerCapture(e.pointerId);
-    const sx = e.clientX, sy = e.clientY, start = { ...s }; let moved = false;
+    const sx = e.clientX, sy = e.clientY, start = { ...s };
     el.onpointermove = e => {
-      const dx = e.clientX - sx, dy = e.clientY - sy;
-      if (Math.abs(dx) + Math.abs(dy) > 6) moved = true;
-      if (moved) { onMove(start, dx, dy); render(); }
+      onMove(start, e.clientX - sx, e.clientY - sy);
+      render();
     };
-    el.onpointerup = el.onpointercancel = () => { el.onpointermove = el.onpointerup = null; save(); if (!moved && onTap) onTap(); };
+    el.onpointerup = el.onpointercancel = () => {
+      el.onpointermove = el.onpointerup = el.onpointercancel = null;
+      save();
+    };
   });
 }
-let lastTap = 0;
-drag(box, (st, dx, dy) => {
-  // по всему экрану, но хоть кусок окна (60px) всегда остаётся видно
+
+// Ручка ✥ перемещения окна
+drag($('move'), (st, dx, dy) => {
   s.x = Math.min(Math.max(st.x + dx, 60 - st.w), innerWidth - 60);
   s.y = Math.min(Math.max(st.y + dy, 60 - st.h), innerHeight - 60);
-}, () => {
-  const now = Date.now();
-  if (now - lastTap < 300) { scroll = 0; setPlaying(false); } else setPlaying(!playing);
-  lastTap = now;
 });
-drag($('size'), (st, dx, dy) => { s.w = Math.max(120, st.w + dx); s.h = Math.max(80, st.h + dy); });
+
+// Ручка ⤡ изменения размера
+drag($('size'), (st, dx, dy) => {
+  s.w = Math.max(120, st.w + dx);
+  s.h = Math.max(80, st.h + dy);
+});
+
+// Прокрутка текста пальцем по окну + тап старт/пауза + двойной тап в начало
+let lastTap = 0, startScroll = 0;
+box.addEventListener('pointerdown', e => {
+  if (e.target === $('move') || e.target === $('size')) return;
+  e.stopPropagation();
+  box.setPointerCapture(e.pointerId);
+  const sy = e.clientY;
+  startScroll = scroll;
+  let moved = false;
+
+  box.onpointermove = e => {
+    const dy = e.clientY - sy;
+    if (Math.abs(dy) > 4) moved = true;
+    if (moved) {
+      // тянем вниз (dy > 0) -> scroll уменьшается (текст отматывается назад)
+      // тянем вверх (dy < 0) -> scroll увеличивается (текст мотается вперед)
+      scroll = Math.max(0, Math.min(txt.offsetHeight, startScroll - dy));
+      txt.style.transform = `translateY(${s.h * 0.25 - scroll}px)`;
+    }
+  };
+
+  box.onpointerup = box.onpointercancel = () => {
+    box.onpointermove = box.onpointerup = box.onpointercancel = null;
+    if (!moved) {
+      const now = Date.now();
+      if (now - lastTap < 300) { scroll = 0; setPlaying(false); } else setPlaying(!playing);
+      lastTap = now;
+    }
+  };
+});
+
+// --- пульт от штатива и клавиатура ---
+function handleKey(e) {
+  if ($('edit').classList.contains('show')) return;
+
+  const key = e.key || '';
+  const code = e.code || '';
+
+  // Всплывающее уведомление сверху: видно, какую кнопку распознал айфон
+  msg(`Пульт: ${key || code} (${code})`);
+
+  const step = Math.max(50, s.font * 2.2); // шаг перемотки примерно 2 строки
+
+  const isUp = key === 'ArrowUp' || code === 'ArrowUp' || key === 'PageUp' || code === 'PageUp' ||
+               key === 'UIKeyInputUpArrow' || key === 'VolumeUp' || key === 'AudioVolumeUp' ||
+               key === 'MediaTrackPrevious';
+
+  const isDown = key === 'ArrowDown' || code === 'ArrowDown' || key === 'PageDown' || code === 'PageDown' ||
+                 key === 'UIKeyInputDownArrow' || key === 'VolumeDown' || key === 'AudioVolumeDown' ||
+                 key === 'MediaTrackNext';
+
+  const isToggle = key === ' ' || code === 'Space' || key === 'Enter' || code === 'Enter' ||
+                   key === 'MediaPlayPause';
+
+  const isReset = key === 'Home' || code === 'Home' || key === 'Escape' || code === 'Escape';
+
+  if (isUp) {
+    e.preventDefault();
+    scroll = Math.max(0, scroll - step);
+    txt.style.transform = `translateY(${s.h * 0.25 - scroll}px)`;
+  } else if (isDown) {
+    e.preventDefault();
+    scroll = Math.min(txt.offsetHeight, scroll + step);
+    txt.style.transform = `translateY(${s.h * 0.25 - scroll}px)`;
+  } else if (isToggle) {
+    e.preventDefault();
+    setPlaying(!playing);
+  } else if (isReset) {
+    e.preventDefault();
+    scroll = 0;
+    setPlaying(false);
+  }
+}
+
+window.addEventListener('keydown', handleKey);
+document.addEventListener('keydown', handleKey);
+document.addEventListener('pointerdown', () => { if (document.body) document.body.focus(); });
 
 // --- текст ---
 $('editBtn').onclick = () => { setPlaying(false); $('area').value = s.text; $('edit').classList.add('show'); };
