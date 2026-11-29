@@ -52,6 +52,7 @@
 </style>
 </head>
 <body tabindex="0">
+<input id="remoteInput" inputmode="none" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" style="position:fixed;top:0;left:0;width:1px;height:1px;opacity:0.01;pointer-events:none;border:none;background:transparent;color:transparent;z-index:1;">
 <video id="cam" autoplay playsinline muted></video>
 
 <div id="box"><div id="move">✥</div><div id="text"></div><div id="size">⤡</div></div>
@@ -244,7 +245,56 @@ function handleKey(e) {
 
 window.addEventListener('keydown', handleKey);
 document.addEventListener('keydown', handleKey);
-document.addEventListener('pointerdown', () => { if (document.body) document.body.focus(); });
+
+// --- Обработка курсора (когда точка дёргается от кнопок пульта) ---
+let lastRemoteY = null, lastRemoteMoveTime = 0;
+function handlePointerMove(e) {
+  if (e.pointerType !== 'mouse') return;
+  if ($('edit').classList.contains('show')) return;
+
+  const now = Date.now();
+  let dy = 0;
+  if (e.movementY !== undefined && e.movementY !== 0) {
+    dy = e.movementY;
+  } else if (lastRemoteY !== null) {
+    dy = e.clientY - lastRemoteY;
+  }
+  lastRemoteY = e.clientY;
+
+  if (Math.abs(dy) >= 1 && (now - lastRemoteMoveTime > 100)) {
+    lastRemoteMoveTime = now;
+    const step = Math.max(50, s.font * 2.2);
+    if (dy < 0) {
+      // курсор дёрнулся вверх -> кнопка ВВЕРХ -> отмотка назад
+      scroll = Math.max(0, scroll - step);
+    } else {
+      // курсор дёрнулся вниз -> кнопка ВНИЗ -> перемотка вперёд
+      scroll = Math.min(txt.offsetHeight, scroll + step);
+    }
+    txt.style.transform = `translateY(${s.h * 0.25 - scroll}px)`;
+  }
+}
+window.addEventListener('pointermove', handlePointerMove);
+window.addEventListener('mousemove', handlePointerMove);
+
+// Клик мышью от пульта в любое место (кроме нижней панели) -> старт/пауза
+window.addEventListener('click', e => {
+  if (e.pointerType === 'mouse' && !e.target.closest('#bar, #move, #size, #edit, #save')) {
+    setPlaying(!playing);
+  }
+});
+
+// Фокус для скрытого поля (чтобы клавиатурные кнопки пульта долетали в Safari)
+const inp = $('remoteInput');
+function keepFocus() {
+  if (!$('edit').classList.contains('show') && inp) {
+    try { inp.focus(); } catch {}
+  }
+}
+window.addEventListener('pointerdown', keepFocus);
+window.addEventListener('touchstart', keepFocus);
+if (inp) inp.addEventListener('keydown', handleKey);
+keepFocus();
 
 // --- текст ---
 $('editBtn').onclick = () => { setPlaying(false); $('area').value = s.text; $('edit').classList.add('show'); };
