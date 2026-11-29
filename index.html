@@ -110,6 +110,7 @@ function msg(t) { const m = $('msg'); m.textContent = t; m.style.display = 'bloc
 // --- прокрутка ---
 let playing = false, scroll = 0, last = 0;
 function frame(now) {
+  pollGamepad();
   if (playing) {
     scroll += s.speed * (now - last) / 1000;
     if (scroll > txt.offsetHeight) setPlaying(false);
@@ -119,6 +120,73 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+
+// --- пульт как геймпад (Gamepad API) ---
+let lastPadPress = 0;
+function pollGamepad() {
+  if (!navigator.getGamepads) return;
+  const pads = navigator.getGamepads();
+  for (let i = 0; i < pads.length; i++) {
+    const gp = pads[i];
+    if (!gp) continue;
+
+    let pressedIdx = -1;
+    for (let b = 0; b < gp.buttons.length; b++) {
+      if (gp.buttons[b] && (gp.buttons[b].pressed || gp.buttons[b].value > 0.5)) {
+        pressedIdx = b;
+        break;
+      }
+    }
+
+    const axisY = (gp.axes && gp.axes.length > 1) ? gp.axes[1] : 0;
+    const now = Date.now();
+
+    const isUp = pressedIdx === 12 || axisY < -0.4;
+    const isDown = pressedIdx === 13 || axisY > 0.4;
+    const isCenter = (pressedIdx >= 0 && pressedIdx <= 3) || pressedIdx === 9 || pressedIdx === 8;
+
+    if (now - lastPadPress > 140) {
+      const step = Math.max(50, s.font * 2.2);
+      if (isUp) {
+        lastPadPress = now;
+        scroll = Math.max(0, scroll - step);
+        txt.style.transform = `translateY(${s.h * 0.25 - scroll}px)`;
+        msg('Пульт: ВВЕРХ');
+      } else if (isDown) {
+        lastPadPress = now;
+        scroll = Math.min(txt.offsetHeight, scroll + step);
+        txt.style.transform = `translateY(${s.h * 0.25 - scroll}px)`;
+        msg('Пульт: ВНИЗ');
+      } else if (isCenter) {
+        lastPadPress = now;
+        setPlaying(!playing);
+        msg('Пульт: ПАУЗА/СТАРТ');
+      } else if (pressedIdx !== -1) {
+        lastPadPress = now;
+        msg(`Пульт: кнопка ${pressedIdx}`);
+      }
+    }
+  }
+}
+window.addEventListener('gamepadconnected', e => msg('Пульт подключен!'));
+
+// --- медиа-кнопки (если пульт шлёт переключение треков) ---
+if ('mediaSession' in navigator) {
+  navigator.mediaSession.setActionHandler('previoustrack', () => {
+    msg('Пульт: Назад');
+    const step = Math.max(50, s.font * 2.2);
+    scroll = Math.max(0, scroll - step);
+    txt.style.transform = `translateY(${s.h * 0.25 - scroll}px)`;
+  });
+  navigator.mediaSession.setActionHandler('nexttrack', () => {
+    msg('Пульт: Вперед');
+    const step = Math.max(50, s.font * 2.2);
+    scroll = Math.min(txt.offsetHeight, scroll + step);
+    txt.style.transform = `translateY(${s.h * 0.25 - scroll}px)`;
+  });
+  navigator.mediaSession.setActionHandler('play', () => setPlaying(true));
+  navigator.mediaSession.setActionHandler('pause', () => setPlaying(false));
+}
 function setPlaying(p) {
   if (p && scroll >= txt.offsetHeight) scroll = 0;
   playing = p; $('play').textContent = p ? '❚❚' : '▶';
