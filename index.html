@@ -21,7 +21,7 @@
     background: rgba(0,0,0,.55); overflow: hidden; z-index: 3; touch-action: none; }
   #text { position: absolute; left: 12px; right: 12px; top: 0; font-weight: 600; line-height: 1.25;
     white-space: pre-wrap; will-change: transform; pointer-events: none; }
-  #move { position: absolute; left: 6px; top: 6px; width: 36px; height: 36px; border-radius: 50%;
+  #move { position: absolute; left: 6px; bottom: 6px; width: 36px; height: 36px; border-radius: 50%;
     background: rgba(255,255,255,.25); display: grid; place-items: center; font-size: 18px; z-index: 4; cursor: move; }
   #size { position: absolute; right: 6px; bottom: 6px; width: 36px; height: 36px; border-radius: 50%;
     background: rgba(255,255,255,.25); display: grid; place-items: center; font-size: 18px; z-index: 4; cursor: se-resize; }
@@ -92,21 +92,20 @@ const box = $('box'), txt = $('text');
 // Настройки живут в телефоне (localStorage), на сервер ничего не уходит.
 const store = (() => { try { return JSON.parse(localStorage.getItem('suflyor')) || {}; } catch { return {}; } })();
 const s = Object.assign({
-  text: 'Вставь сюда свой текст: кнопка ✎ внизу справа.\n\nСвайп по тексту — перемотка. Тап — старт/пауза. Двойной тап — в начало.\nРучка ✥ слева сверху — двигать окно. Ручка ⤡ справа внизу — размер.\nПоддерживается пульт штатива (стрелки/пробел).',
+  text: 'Вставь сюда свой текст: кнопка ✎ внизу справа.\n\nСвайп по тексту — перемотка. Тап — старт/пауза. Двойной тап — в начало.\nРучка ✥ внизу слева — двигать окно. Ручка ⤡ внизу справа — размер.\nПоддерживается пульт штатива (стрелки/пробел).',
   speed: 40, font: 30, x: 30, y: 60, w: 340, h: 220
 }, store);
 const save = () => { try { localStorage.setItem('suflyor', JSON.stringify(s)); } catch {} };
 
 function render() {
-  if (s.y < 44) s.y = 44;
-  if (s.x < 10) s.x = 10;
+  if (s.y < 0) s.y = 0;
+  if (s.x < 0) s.x = 0;
   txt.textContent = s.text;
   txt.style.fontSize = s.font + 'px';
   Object.assign(box.style, { left: s.x + 'px', top: s.y + 'px', width: s.w + 'px', height: s.h + 'px' });
   $('speed').value = s.speed; $('font').value = s.font;
 }
 render();
-msg('Суфлёр готов. Нажми кнопку пульта');
 
 function msg(t) { const m = $('msg'); m.textContent = t; m.style.display = 'block'; clearTimeout(msg.t); msg.t = setTimeout(() => m.style.display = 'none', 2500); }
 
@@ -216,8 +215,8 @@ function drag(el, onMove) {
 
 // Ручка ✥ перемещения окна
 drag($('move'), (st, dx, dy) => {
-  s.x = Math.min(Math.max(st.x + dx, 10), innerWidth - 60);
-  s.y = Math.min(Math.max(st.y + dy, 44), innerHeight - 120);
+  s.x = Math.min(Math.max(st.x + dx, 0), innerWidth - 60);
+  s.y = Math.min(Math.max(st.y + dy, 0), innerHeight - 120);
 });
 
 // Ручка ⤡ изменения размера
@@ -362,12 +361,7 @@ function keepFocus(e) {
     try { inp.focus(); } catch {}
   }
 }
-window.addEventListener('touchend', e => {
-  keepFocus(e);
-  if (!e.target.closest('#bar, #move, #size, #edit, #save')) {
-    msg('Экран нажат! Жду пульт...');
-  }
-});
+window.addEventListener('touchend', keepFocus);
 window.addEventListener('click', keepFocus);
 if (inp) {
   inp.addEventListener('keydown', handleKey);
