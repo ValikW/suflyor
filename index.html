@@ -346,10 +346,31 @@ function handlePointerMove(e) {
 window.addEventListener('pointermove', handlePointerMove);
 window.addEventListener('mousemove', handlePointerMove);
 
-// Клик мышью от пульта в любое место (кроме нижней панели) -> старт/пауза
+// Клик мышью от пульта:
+// Левый клик (Single-Tap) -> старт/пауза
 window.addEventListener('click', e => {
   if (e.pointerType === 'mouse' && !e.target.closest('#bar, #move, #size, #edit, #save')) {
     setPlaying(!playing);
+  }
+});
+
+// Правый клик (Secondary Click) -> отмотка текста назад!
+function rewind() {
+  const step = Math.max(50, s.font * 2.2);
+  scroll = Math.max(0, scroll - step);
+  txt.style.transform = `translateY(${s.h * 0.25 - scroll}px)`;
+  msg('Отмотка назад');
+}
+
+window.addEventListener('contextmenu', e => {
+  e.preventDefault();
+  rewind();
+});
+
+window.addEventListener('pointerdown', e => {
+  if (e.button === 2) {
+    e.preventDefault();
+    rewind();
   }
 });
 
