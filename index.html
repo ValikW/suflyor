@@ -98,8 +98,7 @@ const s = Object.assign({
 const save = () => { try { localStorage.setItem('suflyor', JSON.stringify(s)); } catch {} };
 
 function render() {
-  if (s.y < 0) s.y = 0;
-  if (s.x < 0) s.x = 0;
+  if (s.y < -s.h + 80) s.y = -s.h + 80;
   txt.textContent = s.text;
   txt.style.fontSize = s.font + 'px';
   Object.assign(box.style, { left: s.x + 'px', top: s.y + 'px', width: s.w + 'px', height: s.h + 'px' });
@@ -215,8 +214,8 @@ function drag(el, onMove) {
 
 // Ручка ✥ перемещения окна
 drag($('move'), (st, dx, dy) => {
-  s.x = Math.min(Math.max(st.x + dx, 0), innerWidth - 60);
-  s.y = Math.min(Math.max(st.y + dy, 0), innerHeight - 120);
+  s.x = Math.min(Math.max(st.x + dx, -st.w + 80), innerWidth - 80);
+  s.y = Math.min(Math.max(st.y + dy, -st.h + 80), innerHeight - 120);
 });
 
 // Ручка ⤡ изменения размера
