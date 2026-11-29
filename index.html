@@ -229,6 +229,14 @@ let lastTap = 0, startScroll = 0;
 document.addEventListener('pointerdown', e => {
   if (e.target.closest('#bar, #move, #size, #edit, #save')) return;
 
+  // Если это правый клик (Secondary Click с пульта) -> отмотка назад
+  if (e.button === 2) {
+    e.preventDefault();
+    rewind();
+    return;
+  }
+  if (e.button !== 0) return;
+
   const sy = e.clientY;
   startScroll = scroll;
   let moved = false;
@@ -346,32 +354,17 @@ function handlePointerMove(e) {
 window.addEventListener('pointermove', handlePointerMove);
 window.addEventListener('mousemove', handlePointerMove);
 
-// Клик мышью от пульта:
-// Левый клик (Single-Tap) -> старт/пауза
-window.addEventListener('click', e => {
-  if (e.pointerType === 'mouse' && !e.target.closest('#bar, #move, #size, #edit, #save')) {
-    setPlaying(!playing);
-  }
-});
-
 // Правый клик (Secondary Click) -> отмотка текста назад!
 function rewind() {
-  const step = Math.max(50, s.font * 2.2);
+  const step = Math.max(70, s.font * 2.5);
   scroll = Math.max(0, scroll - step);
   txt.style.transform = `translateY(${s.h * 0.25 - scroll}px)`;
-  msg('Отмотка назад');
+  msg('Отмотка назад ⬆');
 }
 
 window.addEventListener('contextmenu', e => {
   e.preventDefault();
   rewind();
-});
-
-window.addEventListener('pointerdown', e => {
-  if (e.button === 2) {
-    e.preventDefault();
-    rewind();
-  }
 });
 
 // Фокус для скрытого поля (чтобы клавиатурные кнопки пульта долетали в Safari)
