@@ -154,36 +154,50 @@ drag($('size'), (st, dx, dy) => {
   s.h = Math.max(80, st.h + dy);
 });
 
-// Прокрутка текста пальцем по окну + тап старт/пауза + двойной тап в начало
+// Прокрутка текста пальцем/жестом по экрану + тап старт/пауза + двойной тап в начало
 let lastTap = 0, startScroll = 0;
-box.addEventListener('pointerdown', e => {
-  if (e.target === $('move') || e.target === $('size')) return;
-  e.stopPropagation();
-  box.setPointerCapture(e.pointerId);
+document.addEventListener('pointerdown', e => {
+  if (e.target.closest('#bar, #move, #size, #edit, #save')) return;
+
   const sy = e.clientY;
   startScroll = scroll;
   let moved = false;
 
-  box.onpointermove = e => {
-    const dy = e.clientY - sy;
+  function onMove(ev) {
+    const dy = ev.clientY - sy;
     if (Math.abs(dy) > 4) moved = true;
     if (moved) {
-      // тянем вниз (dy > 0) -> scroll уменьшается (текст отматывается назад)
-      // тянем вверх (dy < 0) -> scroll увеличивается (текст мотается вперед)
+      // жест вниз (dy > 0) -> scroll уменьшается (текст отматывается назад)
+      // жест вверх (dy < 0) -> scroll увеличивается (текст мотается вперед)
       scroll = Math.max(0, Math.min(txt.offsetHeight, startScroll - dy));
       txt.style.transform = `translateY(${s.h * 0.25 - scroll}px)`;
     }
-  };
+  }
 
-  box.onpointerup = box.onpointercancel = () => {
-    box.onpointermove = box.onpointerup = box.onpointercancel = null;
+  function onUp() {
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onUp);
     if (!moved) {
       const now = Date.now();
       if (now - lastTap < 300) { scroll = 0; setPlaying(false); } else setPlaying(!playing);
       lastTap = now;
     }
-  };
+  }
+
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', onUp);
+  window.addEventListener('pointercancel', onUp);
 });
+
+// Слушатель колесика / трекпада (на случай мышиного скролла пульта)
+window.addEventListener('wheel', e => {
+  if ($('edit').classList.contains('show')) return;
+  e.preventDefault();
+  const step = Math.sign(e.deltaY) * Math.max(40, s.font * 1.8);
+  scroll = Math.max(0, Math.min(txt.offsetHeight, scroll + step));
+  txt.style.transform = `translateY(${s.h * 0.25 - scroll}px)`;
+}, { passive: false });
 
 // --- пульт от штатива и клавиатура ---
 function handleKey(e) {
