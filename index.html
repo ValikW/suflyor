@@ -172,22 +172,37 @@ function pollGamepad() {
 window.addEventListener('gamepadconnected', e => msg('Пульт подключен!'));
 
 // --- медиа-кнопки (если пульт шлёт переключение треков) ---
-if ('mediaSession' in navigator) {
-  navigator.mediaSession.setActionHandler('previoustrack', () => {
-    msg('Пульт: Назад');
-    const step = Math.max(50, s.font * 2.2);
-    scroll = Math.max(0, scroll - step);
-    txt.style.transform = `translateY(${s.h * 0.25 - scroll}px)`;
-  });
-  navigator.mediaSession.setActionHandler('nexttrack', () => {
-    msg('Пульт: Вперед');
-    const step = Math.max(50, s.font * 2.2);
-    scroll = Math.min(txt.offsetHeight, scroll + step);
-    txt.style.transform = `translateY(${s.h * 0.25 - scroll}px)`;
-  });
-  navigator.mediaSession.setActionHandler('play', () => setPlaying(true));
-  navigator.mediaSession.setActionHandler('pause', () => setPlaying(false));
+let audioCtx = null;
+function startSilentAudio() {
+  if (audioCtx) return;
+  try {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    gain.gain.value = 0.00001; // абсолютная тишина
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+  } catch (e) {}
+
+  if ('mediaSession' in navigator) {
+    navigator.mediaSession.metadata = new MediaMetadata({ title: 'Суфлёр', artist: 'Управление пультом' });
+    navigator.mediaSession.playbackState = 'playing';
+    navigator.mediaSession.setActionHandler('previoustrack', () => {
+      rewind();
+    });
+    navigator.mediaSession.setActionHandler('nexttrack', () => {
+      const step = Math.max(70, s.font * 2.5);
+      scroll = Math.min(txt.offsetHeight, scroll + step);
+      txt.style.transform = `translateY(${s.h * 0.25 - scroll}px)`;
+      msg('Вперед ⬇');
+    });
+    navigator.mediaSession.setActionHandler('play', () => setPlaying(true));
+    navigator.mediaSession.setActionHandler('pause', () => setPlaying(false));
+  }
 }
+window.addEventListener('touchend', startSilentAudio, { once: true });
+window.addEventListener('click', startSilentAudio, { once: true });
 function setPlaying(p) {
   if (p && scroll >= txt.offsetHeight) scroll = 0;
   playing = p; $('play').textContent = p ? '❚❚' : '▶';
